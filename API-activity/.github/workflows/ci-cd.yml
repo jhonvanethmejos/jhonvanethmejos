@@ -1,3 +1,4 @@
+
 name: CI/CD Pipeline
 
 on:
@@ -10,6 +11,7 @@ on:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -19,14 +21,18 @@ jobs:
         with:
           node-version: 20
           cache: npm
+          cache-dependency-path: API-activity/package-lock.json
 
       - name: Install dependencies
+        working-directory: API-activity
         run: npm ci
 
       - name: Build
+        working-directory: API-activity
         run: npm run build
 
       - name: Run tests
+        working-directory: API-activity
         run: npm test
 
       - name: Upload artifact
@@ -34,32 +40,38 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: api-build
-          path: dist/
+          path: API-activity/dist/
 
   deploy:
     needs: build-and-test
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+
     env:
       RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
       PROD_URL: ${{ secrets.PROD_URL }}
+
     steps:
       - name: Trigger Render deploy
-        if: env.RENDER_DEPLOY_HOOK != ''
-        run: curl -fsS -X POST "$RENDER_DEPLOY_HOOK"
+        run: |
+          test -n "$RENDER_DEPLOY_HOOK"
+          curl -fsS -X POST "$RENDER_DEPLOY_HOOK"
 
       - name: Health check
-        if: env.PROD_URL != ''
         run: |
-          echo "Waiting for the deployment to become healthy..."
+          test -n "$PROD_URL"
+          echo "Waiting for deployment..."
+
           for i in $(seq 1 24); do
             if curl -fsS "$PROD_URL/health"; then
               echo ""
               echo "Health check passed!"
               exit 0
             fi
+
             echo "Attempt $i failed, retrying in 5s..."
             sleep 5
           done
-          echo "Health check failed after retries"
+
+          echo "Health check failed"
           exit 1
